@@ -19,9 +19,13 @@ pub use widgets::{
     z_slider, z_slider_draggable, z_sparkline, z_sparkline_auto, z_splitter_h, z_splitter_v,
     z_status_pill, z_switch, z_table_row, z_tabs,
     z_text_input, z_text_input_state, z_text_input_styled, z_textarea, z_toast, z_toggle_button,
-    z_tooltip, z_tree_view, z_tree_view_custom, z_virtual_table, z_window_titlebar, ButtonStyle,
-    CardStyle, DataGridColumn, DataGridConfig, InputStyle, MenuItem, SortDirection, StatusTone,
-    TableColumn, TextAreaLayout, TextAreaState, TextInputState, TreeNodeItem, ZButton, ZCard, ZIcon,
+    z_tooltip, z_tree_view, z_tree_view_custom, z_virtual_grid, z_virtual_grid_footer,
+    z_virtual_grid_skeleton_cell, z_virtual_hscroll, z_virtual_table, z_virtual_vscroll,
+    z_window_titlebar, format_u64_commas, virtual_gutter_width, virtual_scroll_row_from_pointer,
+    virtual_visible_col_range, ButtonStyle, CardStyle, DataGridColumn, DataGridConfig, InputStyle,
+    MenuItem, SortDirection, StatusTone, TableColumn, TextAreaLayout, TextAreaState,
+    TextInputState, TreeNodeItem, VirtualCellDisplay, VirtualGridActions, VirtualGridColumn,
+    VirtualGridViewState, VirtualTableDataSource, ZButton, ZCard, ZIcon,
 };
 pub use winit::keyboard::KeyCode;
 pub use zero_ui_core::*;

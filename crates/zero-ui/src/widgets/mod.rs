@@ -8,6 +8,7 @@ pub mod inputs;
 pub mod navigation;
 pub mod text_area;
 pub mod text_input;
+pub mod virtual_grid;
 
 pub use buttons::{
     z_button_danger, z_button_ghost, z_button_primary, z_button_secondary, z_icon_button,
@@ -36,3 +37,10 @@ pub use navigation::{
 };
 pub use text_area::{z_textarea, TextAreaLayout, TextAreaState};
 pub use text_input::{z_text_input, z_text_input_state, z_text_input_styled, InputStyle, TextInputState};
+pub use virtual_grid::{
+    format_u64_commas, virtual_gutter_width, virtual_scroll_row_from_pointer,
+    virtual_visible_col_range, z_virtual_grid, z_virtual_grid_footer, z_virtual_grid_skeleton_cell,
+    z_virtual_hscroll, z_virtual_vscroll, VirtualCellDisplay, VirtualGridActions,
+    VirtualGridColumn, VirtualGridViewState, VirtualTableDataSource, DEFAULT_MAX_COL_W,
+    DEFAULT_MIN_COL_W, DEFAULT_VIRTUAL_VSCROLL_W,
+};
