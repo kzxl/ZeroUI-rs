@@ -63,15 +63,19 @@ For a compact single-crate walkthrough demonstrating partial view splitting acro
 ## Runnable Examples & Benchmarks
 
 ```powershell
-# 1. Interactive Control Gallery (25+ controls + 10k Virtual DataGrid + Dark/Light toggle)
+# 1. Pure-Rust UI Showcase (5 tabs, all 45+ widgets, 2D SDF Vector Studio, Theme/Density/Accent switch)
+cargo run --release -p zero-ui --example ui_showcase
+cargo run --release -p zero-ui --example ui_showcase -- --smoke-test
+
+# 2. Interactive Control Gallery (25+ controls + 10k Virtual DataGrid + Dark/Light toggle)
 cargo run --release -p zero-ui --example control_gallery
 cargo run --release -p zero-ui --example control_gallery -- --smoke-test
 
-# 2. ZView Mini GPU Image Viewer
+# 3. ZView Mini GPU Image Viewer
 cargo run --release -p zero-ui --example zview_mini -- path/to/image.png
 cargo run --release -p zero-ui --example zview_mini -- --smoke-test path/to/image.png
 
-# 3. Raw Performance Benchmark vs WinForms (.NET 8)
+# 4. Raw Performance Benchmark vs WinForms (.NET 8)
 cargo run --release -p zero-ui --example bench_zeroui -- --mode controls --frames 120
 cargo run --release -p zero-ui --example bench_zeroui -- --mode grid10k --frames 120
 pwsh -NoProfile -File benchmarks/run_bench.ps1
