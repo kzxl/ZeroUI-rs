@@ -801,6 +801,51 @@ mod tests {
     }
 
     #[test]
+    fn dirty_relayout_boundary_inside_scrolling_parent_preserves_offset() {
+        let make_ui = |scroll_y: f32, bar_w: f32| {
+            col()
+                .w(300.0)
+                .h(200.0)
+                .clip()
+                .scroll_y(scroll_y)
+                .child(box_el().w(300.0).h(40.0).no_shrink())
+                .child(
+                    row()
+                        .w(200.0)
+                        .h(30.0)
+                        .no_shrink()
+                        .contain_layout()
+                        .child(box_el().w(bar_w).h(30.0).bg(Color::hex(0x0284C7))),
+                )
+        };
+
+        let mut tree = UiTree::new();
+        let mut measurer = SimpleTextMeasurer;
+        tree.build_and_layout(make_ui(0.0, 50.0), 300.0, 200.0, &mut measurer);
+
+        let mut dl1 = DrawList::default();
+        tree.collect_draw_list(Rect::new(0.0, 0.0, 300.0, 200.0), None, false, &mut dl1);
+        assert_eq!(dl1.quads.len(), 1);
+        assert!((dl1.quads[0].rect.y - 40.0).abs() < 0.01);
+
+        // Simultaneously mutate descendant inside boundary AND scroll parent.
+        tree.build_and_layout(make_ui(10.0, 120.0), 300.0, 200.0, &mut measurer);
+        let stats = tree.last_reconcile_stats();
+        assert_eq!(stats.partial_relayouts, 1);
+        assert!(!stats.layout_skipped);
+
+        let mut dl2 = DrawList::default();
+        tree.collect_draw_list(Rect::new(0.0, 0.0, 300.0, 200.0), None, false, &mut dl2);
+        assert_eq!(dl2.quads.len(), 1);
+        assert!(
+            (dl2.quads[0].rect.y - 30.0).abs() < 0.01,
+            "boundary child y must be 40 - 10 = 30.0, got {}",
+            dl2.quads[0].rect.y
+        );
+        assert!((dl2.quads[0].rect.w - 120.0).abs() < 0.01);
+    }
+
+    #[test]
     fn theme_density_accent_and_color_helpers_adjust_tokens() {
         let base = ZTheme::clean_light();
         assert!((base.control_height - 28.0).abs() < 0.01);

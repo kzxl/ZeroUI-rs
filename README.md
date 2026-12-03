@@ -1,8 +1,8 @@
 # ZeroUI [Rust]
 
-> **Sovereign GPU-accelerated cross-platform desktop UI framework in pure Rust (`winit` + 4-pipeline instanced `wgpu` SDF renderer + `taffy` Flexbox/Grid + `cosmic-text` + `zero-image`).**
+> **Sovereign GPU-accelerated cross-platform desktop UI framework in pure Rust (`winit` + 4-pipeline instanced `wgpu` SDF renderer + `zero-layout` Flexbox/Grid + `cosmic-text` + `zero-image`).**
 
-[![Crates](https://img.shields.io/badge/Crates-3-0284c7.svg)](Cargo.toml)
+[![Crates](https://img.shields.io/badge/Crates-4-0284c7.svg)](Cargo.toml)
 [![Depends on](https://img.shields.io/badge/Media-ZeroMedia--rs-64748b.svg)](https://github.com/kzxl/ZeroMedia-rs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 ## UI Showcase
 
-All screenshots below are rendered live by the pure-Rust `ui_showcase` example (`wgpu` 4-pipeline SDF renderer + `taffy` + `cosmic-text`) at `1440x900`:
+All screenshots below are rendered live by the pure-Rust `ui_showcase` example (`wgpu` 4-pipeline SDF renderer + `zero-layout` + `cosmic-text`) at `1440x900`:
 
 ![ZeroUI Pure-Rust Overview (Obsidian Dark)](docs/screenshots/01_hero_dark.png)
 
@@ -28,7 +28,8 @@ All screenshots below are rendered live by the pure-Rust `ui_showcase` example (
 
 | Crate | Capabilities |
 | :--- | :--- |
-| **[`zero-ui-core`](crates/zero-ui-core)** | Retained flat-arena `UiTree`, `taffy` Flexbox/Grid layout, Living Slate `ZTheme` (`Density`, geometry/focus tokens), `CanvasPainter` 2D vector ops, `CustomPaint`, analytical `HitRegion` (`.hit_circle()`, `.hit_ring()`, `.hit_rounded()`, `.hit_test_fn()`), `Tween`/`Spring`, `.portal()` overlays, zero-Taffy scroll, viewport culling, AccessKit diff snapshots |
+| **[`zero-layout`](crates/zero-layout)** | Zero-dependency sovereign Flexbox/Grid/Absolute layout engine with SoA `LayoutTree`, 2-tier `LayoutCache`, lazy shrinking `MinContent` sizing, and coordinate-preserving partial subtree relayout |
+| **[`zero-ui-core`](crates/zero-ui-core)** | Retained flat-arena `UiTree`, `zero-layout` Flexbox/Grid layout, Living Slate `ZTheme` (`Density`, geometry/focus tokens), `CanvasPainter` 2D vector ops, `CustomPaint`, analytical `HitRegion` (`.hit_circle()`, `.hit_ring()`, `.hit_rounded()`, `.hit_test_fn()`), `Tween`/`Spring`, `.portal()` overlays, zero-relayout scroll, viewport culling, AccessKit diff snapshots |
 | **[`zero-ui-render`](crates/zero-ui-render)** | 4-pipeline instanced `wgpu` renderer (pixel-edge snapped SDF rounded rects with gradients/shadows/per-side borders + analytical 2D SDF vector canvas + mipmapped image pipeline + Nearest-sampled crisp `2048x2048` R8Unorm glyph pipeline with `cosmic-text` shaping and O(1) ellipsis cache) |
 | **[`zero-ui`](crates/zero-ui)** | Declarative Flutter-style builder, `ZWidget` trait, 45+ enterprise controls, 10k virtual DataGrid, multi-line `TextAreaState`, AccessKit UIA, `rfd` native dialogs, frameless chrome, slim `formats-core` imaging default (opt-in `formats-all`) |
 

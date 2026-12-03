@@ -5,7 +5,7 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Sovereign cross-platform Rust desktop UI framework (winit + wgpu SDF + taffy + cosmic-text + zero-image)"
+description = "Sovereign cross-platform Rust desktop UI framework (winit + wgpu SDF + zero-layout + cosmic-text + zero-image)"
 
 [features]
 formats-all = ["zero-image/formats-all"]

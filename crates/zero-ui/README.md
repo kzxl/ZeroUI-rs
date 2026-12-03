@@ -1,6 +1,6 @@
 # ZeroUI (`zero-ui`)
 
-Sovereign pure-Rust desktop UI framework built inside `ZeroRust` (`winit` + `wgpu` SDF + `taffy` Flexbox + `cosmic-text` + `zero-image`).
+Sovereign pure-Rust desktop UI framework built inside `ZeroRust` (`winit` + `wgpu` SDF + `zero-layout` Flexbox/Grid + `cosmic-text` + `zero-image`).
 
 ---
 
@@ -8,7 +8,8 @@ Sovereign pure-Rust desktop UI framework built inside `ZeroRust` (`winit` + `wgp
 
 | Crate | Responsibility |
 | --- | --- |
-| [`zero-ui-core`](../zero-ui-core) | Retained flat-arena `UiTree`, `taffy` Flexbox & Grid layout, Living Slate design tokens (`ZTheme`, `Density`), state styles & linear gradients, `Tween`/`Spring` animations, compile-time `action_id`, overlay `.portal()`, viewport culling, reverse paint-order hit-testing |
+| [`zero-layout`](../zero-layout) | Zero-dependency Flexbox, uniform Grid, and absolute layout engine (`LayoutTree`, `LayoutCache`, coordinate-preserving subtree relayout) |
+| [`zero-ui-core`](../zero-ui-core) | Retained flat-arena `UiTree`, `zero-layout` Flexbox & Grid layout, Living Slate design tokens (`ZTheme`, `Density`), state styles & linear gradients, `Tween`/`Spring` animations, compile-time `action_id`, overlay `.portal()`, viewport culling, reverse paint-order hit-testing |
 | [`zero-ui-render`](../zero-ui-render) | Layered instanced `wgpu` 4-pipeline renderer: pixel-edge snapped SDF rects (linear gradients/shadows/per-side borders/rounded clip) + 2D SDF vector canvas (line/circle/arc/triangle/bezier) + mipmapped image pipeline + Nearest-sampled crisp glyph pipeline (`2048x2048` R8Unorm atlas, O(1) ellipsis cache) |
 | [`zero-ui`](.) | Window & event loop runner (`run`, `run_with_options`, frameless chrome, `request_redraw_after`), pointer capture, AccessKit UIA, IME & clipboard, modular enterprise widget suite (`widgets/`, `z_canvas`), headless smoke-test driver (`run_headless_smoke_test`) |
 
@@ -38,7 +39,7 @@ ZeroUI supports four customization layers without writing custom shaders:
    - [`z_text_input_styled`](src/widgets/text_input.rs) (`InputStyle`): `leading`/`trailing` slots (e.g., search icons, badges, clear buttons) and full focus/caret/selection styling.
    - [`z_data_grid_row_cells`](src/widgets/data.rs) & [`z_tree_view_custom`](src/widgets/data.rs): custom per-cell and per-node widget renderers inside virtualized grids and indented trees.
 4. **CustomPaint, Non-Rectangular Hit-Testing & `ZWidget` Trait**:
-   - `.custom_paint(|ctx| { ... })` receives computed Taffy layout bounds (`ctx.rect`), clip rect, and live hover/press/focus state (`ctx.is_hovered`) to emit rects, gradients, text, and 2D SDF vectors dynamically.
+   - `.custom_paint(|ctx| { ... })` receives computed layout bounds (`ctx.rect`), clip rect, and live hover/press/focus state (`ctx.is_hovered`) to emit rects, gradients, text, and 2D SDF vectors dynamically.
    - `.hit_circle()`, `.hit_ring(inner_ratio)`, `.hit_rounded(r)`, and `.hit_test_fn(|lx, ly, rect| ...)` define non-rectangular interactive hit geometry.
    - Implement `ZWidget` and compose via `.child_widget(widget, &theme)`.
 

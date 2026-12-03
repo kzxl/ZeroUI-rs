@@ -10,7 +10,11 @@ use crate::element::{ActionId, Element, ElementKind};
 use crate::style::{
     Align, DisplayMode, FlexDir, FlexWrapMode, Justify, Length, Overflow, PositionMode, Style,
 };
-use taffy::prelude::*;
+use zero_layout::{
+    Align as LAlign, Avail as LAvail, Display as LDisplay, Edges as LEdges, FlexDir as LFlexDir,
+    FlexWrap as LFlexWrap, Justify as LJustify, LayoutStyle, LayoutTree, Length as LLength,
+    NodeId as LayoutNodeId, Overflow as LOverflow, Position as LPosition, Size as LSize,
+};
 
 pub trait TextMeasurer {
     fn measure(
@@ -59,7 +63,7 @@ pub(super) struct ArenaNode {
     pub(super) on_click: Option<ActionId>,
     pub(super) on_drag: Option<ActionId>,
     pub(super) children: Vec<usize>,
-    pub(super) taffy_id: NodeId,
+    pub(super) layout_id: LayoutNodeId,
     pub(super) last_measured: Option<(f32, f32)>,
     pub(super) memo_key: Option<u64>,
     pub(super) a11y: Option<Box<A11yProps>>,
@@ -72,14 +76,15 @@ pub(super) struct ArenaNode {
     pub(super) hit_region: Option<HitRegion>,
 }
 
-/// Incremental retained-arena UI tree backed by `taffy` Flexbox layout, viewport culling, and layered hit-testing.
+/// Incremental retained-arena UI tree backed by `zero-layout` Flexbox/Grid layout, viewport culling, and layered hit-testing.
 pub struct UiTree {
     pub(super) nodes: Vec<Option<ArenaNode>>,
     pub(super) rects: Vec<Rect>,
     pub(super) free_slots: Vec<usize>,
     pub(super) live_count: usize,
     pub(super) root_idx: Option<usize>,
-    pub(super) taffy: TaffyTree<usize>,
+    pub(super) layout: LayoutTree,
+    pub(super) layout_to_arena: Vec<usize>,
     pub(super) last_viewport: (f32, f32),
     pub(super) last_stats: ReconcileStats,
 }
@@ -98,7 +103,8 @@ impl UiTree {
             free_slots: Vec::new(),
             live_count: 0,
             root_idx: None,
-            taffy: TaffyTree::new(),
+            layout: LayoutTree::new(),
+            layout_to_arena: Vec::with_capacity(256),
             last_viewport: (-1.0, -1.0),
             last_stats: ReconcileStats::default(),
         }
@@ -110,6 +116,15 @@ impl UiTree {
 
     pub fn last_reconcile_stats(&self) -> ReconcileStats {
         self.last_stats
+    }
+
+    #[inline]
+    fn bind_layout_node(&mut self, layout_id: LayoutNodeId, arena_idx: usize) {
+        let li = layout_id.0 as usize;
+        if li >= self.layout_to_arena.len() {
+            self.layout_to_arena.resize(li + 1, usize::MAX);
+        }
+        self.layout_to_arena[li] = arena_idx;
     }
 
     pub fn build_and_layout(
@@ -161,20 +176,27 @@ impl UiTree {
         }
 
         if root_dirty || viewport_changed {
-            let root_taffy = self.nodes[root_idx]
+            let root_layout = self.nodes[root_idx]
                 .as_ref()
                 .expect("root node present")
-                .taffy_id;
-            let avail = Size {
-                width: AvailableSpace::Definite(vw),
-                height: AvailableSpace::Definite(vh),
-            };
+                .layout_id;
             let nodes_ref = &self.nodes;
-            let _ = self.taffy.compute_layout_with_measure(
-                root_taffy,
-                avail,
-                |known_dims, avail_space, _node_id, node_ctx, _style| {
-                    measure_taffy_leaf(known_dims, avail_space, node_ctx.as_deref(), nodes_ref, measurer)
+            let l2a = &self.layout_to_arena;
+            self.layout.compute_layout(
+                root_layout,
+                vw,
+                vh,
+                &mut |node_id, known_w, known_h, avail_w, avail_h| {
+                    measure_layout_leaf(
+                        node_id,
+                        known_w,
+                        known_h,
+                        avail_w,
+                        avail_h,
+                        l2a,
+                        nodes_ref,
+                        measurer,
+                    )
                 },
             );
             self.flatten_rects(root_idx, 0.0, 0.0);
@@ -186,18 +208,25 @@ impl UiTree {
                 let Some(b_node) = self.nodes[b_idx].as_ref() else {
                     continue;
                 };
-                let b_taffy = b_node.taffy_id;
+                let b_layout = b_node.layout_id;
                 let b_rect = self.rects[b_idx];
-                let avail = Size {
-                    width: AvailableSpace::Definite(b_rect.w.max(1.0)),
-                    height: AvailableSpace::Definite(b_rect.h.max(1.0)),
-                };
                 let nodes_ref = &self.nodes;
-                let _ = self.taffy.compute_layout_with_measure(
-                    b_taffy,
-                    avail,
-                    |known_dims, avail_space, _node_id, node_ctx, _style| {
-                        measure_taffy_leaf(known_dims, avail_space, node_ctx.as_deref(), nodes_ref, measurer)
+                let l2a = &self.layout_to_arena;
+                self.layout.compute_subtree(
+                    b_layout,
+                    b_rect.w.max(1.0),
+                    b_rect.h.max(1.0),
+                    &mut |node_id, known_w, known_h, avail_w, avail_h| {
+                        measure_layout_leaf(
+                            node_id,
+                            known_w,
+                            known_h,
+                            avail_w,
+                            avail_h,
+                            l2a,
+                            nodes_ref,
+                            measurer,
+                        )
                     },
                 );
                 self.flatten_rects_from_boundary(b_idx, b_rect);
@@ -238,11 +267,9 @@ impl UiTree {
         stats: &mut ReconcileStats,
     ) -> usize {
         let idx = self.alloc_slot();
-        let taffy_style = to_taffy_style(&el.style);
-        let taffy_id = self
-            .taffy
-            .new_leaf_with_context(taffy_style, idx)
-            .expect("taffy leaf");
+        let layout_style = to_layout_style(&el.style);
+        let layout_id = self.layout.new_leaf(layout_style);
+        self.bind_layout_node(layout_id, idx);
 
         let measured = match &el.kind {
             ElementKind::Text(txt) => {
@@ -260,7 +287,7 @@ impl UiTree {
             on_click: el.on_click,
             on_drag: el.on_drag,
             children: Vec::with_capacity(el.children.len()),
-            taffy_id,
+            layout_id,
             last_measured: measured,
             memo_key,
             a11y: el.a11y,
@@ -277,18 +304,18 @@ impl UiTree {
         stats.layout_dirty_nodes += 1;
 
         if has_children {
-            let mut child_taffy_ids = Vec::with_capacity(el.children.len());
+            let mut child_layout_ids = Vec::with_capacity(el.children.len());
             let mut child_indices = Vec::with_capacity(el.children.len());
             let mut any_child_portal = false;
             for child in el.children {
                 let c_idx = self.insert_element(child, measurer, stats);
                 let c_node = self.nodes[c_idx].as_ref().unwrap();
-                let c_taffy = c_node.taffy_id;
+                let c_layout = c_node.layout_id;
                 any_child_portal |= c_node.has_portal;
-                child_taffy_ids.push(c_taffy);
+                child_layout_ids.push(c_layout);
                 child_indices.push(c_idx);
             }
-            let _ = self.taffy.set_children(taffy_id, &child_taffy_ids);
+            self.layout.set_children(layout_id, &child_layout_ids);
             let node_mut = self.nodes[idx].as_mut().unwrap();
             node_mut.children = child_indices;
             node_mut.has_portal = is_portal || any_child_portal;
@@ -304,7 +331,11 @@ impl UiTree {
         for c_idx in node.children.drain(..) {
             self.remove_subtree(c_idx, stats);
         }
-        let _ = self.taffy.remove(node.taffy_id);
+        let li = node.layout_id.0 as usize;
+        if li < self.layout_to_arena.len() {
+            self.layout_to_arena[li] = usize::MAX;
+        }
+        self.layout.remove(node.layout_id);
         self.free_slots.push(idx);
         self.live_count = self.live_count.saturating_sub(1);
         stats.removed_nodes += 1;
@@ -329,7 +360,7 @@ impl UiTree {
         stats.reused_nodes += 1;
         let new_children = std::mem::take(&mut el.children);
 
-        let (taffy_id, self_dirty, old_children_len) = {
+        let (layout_id, self_dirty, old_children_len) = {
             let node = self.nodes[idx].as_mut().expect("reconcile node exists");
             let mut node_dirty = false;
 
@@ -340,9 +371,8 @@ impl UiTree {
                 || node.style.mono != el.style.mono;
 
             if layout_style_changed {
-                let _ = self
-                    .taffy
-                    .set_style(node.taffy_id, to_taffy_style(&el.style));
+                self.layout
+                    .set_style(node.layout_id, to_layout_style(&el.style));
                 node_dirty = true;
             } else if scroll_changed {
                 scroll_only_roots.push(idx);
@@ -376,7 +406,7 @@ impl UiTree {
                             || new_m.0 > cur_w + 1.0;
                         if may_wrap || node.last_measured != Some(new_m) {
                             node.last_measured = Some(new_m);
-                            let _ = self.taffy.mark_dirty(node.taffy_id);
+                            self.layout.mark_dirty(node.layout_id);
                             node_dirty = true;
                         }
                     }
@@ -391,7 +421,7 @@ impl UiTree {
                     );
                     *old_kind = ElementKind::Text(new_txt);
                     node.last_measured = Some(new_m);
-                    let _ = self.taffy.mark_dirty(node.taffy_id);
+                    self.layout.mark_dirty(node.layout_id);
                     node_dirty = true;
                 }
                 (
@@ -426,7 +456,7 @@ impl UiTree {
                 (old_kind, new_kind) => {
                     *old_kind = new_kind;
                     node.last_measured = None;
-                    let _ = self.taffy.mark_dirty(node.taffy_id);
+                    self.layout.mark_dirty(node.layout_id);
                     node_dirty = true;
                 }
             }
@@ -434,7 +464,7 @@ impl UiTree {
             if node_dirty {
                 stats.layout_dirty_nodes += 1;
             }
-            (node.taffy_id, node_dirty, node.children.len())
+            (node.layout_id, node_dirty, node.children.len())
         };
 
         let new_len = new_children.len();
@@ -481,14 +511,14 @@ impl UiTree {
                 }
             }
 
-            let child_taffy_ids: Vec<NodeId> = self.nodes[idx]
+            let child_layout_ids: Vec<LayoutNodeId> = self.nodes[idx]
                 .as_ref()
                 .unwrap()
                 .children
                 .iter()
-                .map(|&c_idx| self.nodes[c_idx].as_ref().unwrap().taffy_id)
+                .map(|&c_idx| self.nodes[c_idx].as_ref().unwrap().layout_id)
                 .collect();
-            let _ = self.taffy.set_children(taffy_id, &child_taffy_ids);
+            self.layout.set_children(layout_id, &child_layout_ids);
             inner_dirty = true;
             stats.layout_dirty_nodes += 1;
         }
@@ -517,21 +547,21 @@ impl UiTree {
     }
 
     fn flatten_rects(&mut self, idx: usize, parent_x: f32, parent_y: f32) {
-        let (taffy_id, scroll_x, scroll_y, child_count) = {
+        let (layout_id, scroll_x, scroll_y, child_count) = {
             let node = self.nodes[idx].as_ref().expect("flatten node exists");
             (
-                node.taffy_id,
+                node.layout_id,
                 node.style.scroll_x,
                 node.style.scroll_y,
                 node.children.len(),
             )
         };
-        let layout = self.taffy.layout(taffy_id).copied().unwrap_or_default();
+        let lr = self.layout.local_rect(layout_id);
         let abs = Rect {
-            x: parent_x + layout.location.x,
-            y: parent_y + layout.location.y,
-            w: layout.size.width,
-            h: layout.size.height,
+            x: parent_x + lr.x,
+            y: parent_y + lr.y,
+            w: lr.w,
+            h: lr.h,
         };
         self.rects[idx] = abs;
 
@@ -568,146 +598,130 @@ fn is_relayout_boundary(node: &ArenaNode, rect: Rect) -> bool {
                 && matches!(node.style.height, Length::Px(_))))
 }
 
-fn measure_taffy_leaf(
-    known_dims: Size<Option<f32>>,
-    avail_space: Size<AvailableSpace>,
-    node_ctx: Option<&usize>,
+#[allow(clippy::too_many_arguments)]
+fn measure_layout_leaf(
+    node_id: LayoutNodeId,
+    known_w: Option<f32>,
+    known_h: Option<f32>,
+    avail_w: LAvail,
+    _avail_h: LAvail,
+    layout_to_arena: &[usize],
     nodes_ref: &[Option<ArenaNode>],
     measurer: &mut dyn TextMeasurer,
-) -> Size<f32> {
-    if let (Some(w), Some(h)) = (known_dims.width, known_dims.height) {
-        return Size {
-            width: w,
-            height: h,
-        };
+) -> LSize {
+    if let (Some(w), Some(h)) = (known_w, known_h) {
+        return LSize { w, h };
     }
-    let Some(idx_ref) = node_ctx else {
-        return Size::ZERO;
+    let Some(&idx) = layout_to_arena.get(node_id.0 as usize) else {
+        return LSize::ZERO;
     };
-    let idx = *idx_ref;
+    if idx == usize::MAX {
+        return LSize::ZERO;
+    }
     let Some(node) = nodes_ref.get(idx).and_then(|n| n.as_ref()) else {
-        return Size::ZERO;
+        return LSize::ZERO;
     };
     match &node.kind {
         ElementKind::Text(txt) => {
             let st = &node.style;
-            let max_w = match (known_dims.width, avail_space.width) {
+            let max_w = match (known_w, avail_w) {
                 (Some(w), _) => Some(w),
-                (None, AvailableSpace::Definite(w)) => Some(w),
+                (None, LAvail::Definite(w)) => Some(w),
                 _ => None,
             };
             let (mw, mh) = measurer.measure(txt, st.font_size, st.bold, st.mono, max_w);
-            Size {
-                width: known_dims.width.unwrap_or(mw),
-                height: known_dims.height.unwrap_or(mh),
+            LSize {
+                w: known_w.unwrap_or(mw),
+                h: known_h.unwrap_or(mh),
             }
         }
-        _ => Size::ZERO,
+        _ => LSize::ZERO,
     }
 }
 
-fn to_dim(len: Length) -> Dimension {
+#[inline]
+fn to_len(len: Length) -> LLength {
     match len {
-        Length::Auto => Dimension::Auto,
-        Length::Px(v) => Dimension::Length(v),
-        Length::Percent(p) => Dimension::Percent(p),
+        Length::Auto => LLength::Auto,
+        Length::Px(v) => LLength::Px(v),
+        Length::Percent(p) => LLength::Percent(p),
     }
 }
 
-fn to_inset(v: Option<f32>) -> LengthPercentageAuto {
-    match v {
-        Some(px) => LengthPercentageAuto::Length(px),
-        None => LengthPercentageAuto::Auto,
-    }
-}
-
-fn to_align(a: Align) -> AlignItems {
+#[inline]
+fn to_align(a: Align) -> LAlign {
     match a {
-        Align::Start => AlignItems::FlexStart,
-        Align::Center => AlignItems::Center,
-        Align::End => AlignItems::FlexEnd,
-        Align::Stretch => AlignItems::Stretch,
+        Align::Start => LAlign::Start,
+        Align::Center => LAlign::Center,
+        Align::End => LAlign::End,
+        Align::Stretch => LAlign::Stretch,
     }
 }
 
-fn to_taffy_style(st: &Style) -> taffy::Style {
+fn to_layout_style(st: &Style) -> LayoutStyle {
     let is_grid = st.display == DisplayMode::Grid || st.grid_cols > 0;
-    let gap_x = st.col_gap.unwrap_or(st.gap);
-    let gap_y = st.row_gap.unwrap_or(st.gap);
-    taffy::Style {
-        display: if is_grid { Display::Grid } else { Display::Flex },
-        flex_wrap: match st.flex_wrap {
-            FlexWrapMode::NoWrap => FlexWrap::NoWrap,
-            FlexWrapMode::Wrap => FlexWrap::Wrap,
-        },
-        grid_template_columns: if is_grid && st.grid_cols > 0 {
-            vec![fr(1.0_f32); st.grid_cols as usize]
+    LayoutStyle {
+        display: if is_grid {
+            LDisplay::Grid
         } else {
-            Vec::new()
+            LDisplay::Flex
         },
-        position: match st.position {
-            PositionMode::Relative => taffy::Position::Relative,
-            PositionMode::Absolute => taffy::Position::Absolute,
+        flex_wrap: match st.flex_wrap {
+            FlexWrapMode::NoWrap => LFlexWrap::NoWrap,
+            FlexWrapMode::Wrap => LFlexWrap::Wrap,
         },
-        inset: taffy::Rect {
-            top: to_inset(st.inset_top),
-            right: to_inset(st.inset_right),
-            bottom: to_inset(st.inset_bottom),
-            left: to_inset(st.inset_left),
+        grid_cols: if is_grid && st.grid_cols > 0 {
+            st.grid_cols
+        } else {
+            0
         },
-        flex_direction: match st.direction {
-            FlexDir::Row => FlexDirection::Row,
-            FlexDir::Column => FlexDirection::Column,
+        direction: match st.direction {
+            FlexDir::Row => LFlexDir::Row,
+            FlexDir::Column => LFlexDir::Column,
         },
-        align_items: Some(to_align(st.align_items)),
-        align_self: st.align_self.map(to_align),
-        justify_content: Some(match st.justify_content {
-            Justify::Start => JustifyContent::FlexStart,
-            Justify::Center => JustifyContent::Center,
-            Justify::End => JustifyContent::FlexEnd,
-            Justify::SpaceBetween => JustifyContent::SpaceBetween,
-        }),
-        aspect_ratio: st.aspect_ratio,
-        size: Size {
-            width: to_dim(st.width),
-            height: to_dim(st.height),
+        width: to_len(st.width),
+        height: to_len(st.height),
+        min_width: to_len(st.min_width),
+        min_height: to_len(st.min_height),
+        max_width: to_len(st.max_width),
+        max_height: to_len(st.max_height),
+        padding: LEdges {
+            top: st.padding.top,
+            right: st.padding.right,
+            bottom: st.padding.bottom,
+            left: st.padding.left,
         },
-        min_size: Size {
-            width: to_dim(st.min_width),
-            height: to_dim(st.min_height),
+        margin: LEdges {
+            top: st.margin.top,
+            right: st.margin.right,
+            bottom: st.margin.bottom,
+            left: st.margin.left,
         },
-        max_size: Size {
-            width: to_dim(st.max_width),
-            height: to_dim(st.max_height),
-        },
-        padding: taffy::Rect {
-            top: LengthPercentage::Length(st.padding.top),
-            right: LengthPercentage::Length(st.padding.right),
-            bottom: LengthPercentage::Length(st.padding.bottom),
-            left: LengthPercentage::Length(st.padding.left),
-        },
-        margin: taffy::Rect {
-            top: LengthPercentageAuto::Length(st.margin.top),
-            right: LengthPercentageAuto::Length(st.margin.right),
-            bottom: LengthPercentageAuto::Length(st.margin.bottom),
-            left: LengthPercentageAuto::Length(st.margin.left),
-        },
-        gap: Size {
-            width: LengthPercentage::Length(gap_x),
-            height: LengthPercentage::Length(gap_y),
-        },
+        gap: st.gap,
+        row_gap: st.row_gap,
+        col_gap: st.col_gap,
         flex_grow: st.flex_grow,
         flex_shrink: st.flex_shrink,
-        overflow: taffy::Point {
-            x: match st.overflow {
-                Overflow::Visible => taffy::Overflow::Visible,
-                Overflow::Hidden => taffy::Overflow::Hidden,
-            },
-            y: match st.overflow {
-                Overflow::Visible => taffy::Overflow::Visible,
-                Overflow::Hidden => taffy::Overflow::Hidden,
-            },
+        align_items: to_align(st.align_items),
+        align_self: st.align_self.map(to_align),
+        justify_content: match st.justify_content {
+            Justify::Start => LJustify::Start,
+            Justify::Center => LJustify::Center,
+            Justify::End => LJustify::End,
+            Justify::SpaceBetween => LJustify::SpaceBetween,
         },
-        ..Default::default()
+        aspect_ratio: st.aspect_ratio,
+        overflow: match st.overflow {
+            Overflow::Visible => LOverflow::Visible,
+            Overflow::Hidden => LOverflow::Hidden,
+        },
+        position: match st.position {
+            PositionMode::Relative => LPosition::Relative,
+            PositionMode::Absolute => LPosition::Absolute,
+        },
+        inset_top: st.inset_top,
+        inset_right: st.inset_right,
+        inset_bottom: st.inset_bottom,
+        inset_left: st.inset_left,
     }
 }

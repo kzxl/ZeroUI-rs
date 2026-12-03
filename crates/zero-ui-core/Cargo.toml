@@ -5,8 +5,8 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Headless retained-arena UI tree, Flexbox/Grid layout (taffy), Living Slate design tokens, viewport culling, and hit-testing for ZeroUI Rust"
+description = "Headless retained-arena UI tree, Flexbox/Grid layout (zero-layout), Living Slate design tokens, viewport culling, and hit-testing for ZeroUI Rust"
 readme = "README.md"
 
 [dependencies]
-taffy = "0.7"
+zero-layout = { workspace = true }
