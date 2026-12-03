@@ -8,6 +8,22 @@
 
 ---
 
+## UI Showcase
+
+All screenshots below are rendered live by the pure-Rust `ui_showcase` example (`wgpu` 4-pipeline SDF renderer + `taffy` + `cosmic-text`) at `1440x900`:
+
+![ZeroUI Pure-Rust Overview (Obsidian Dark)](docs/screenshots/01_hero_dark.png)
+
+| Clean Light Theme | Buttons, 19 ZIcons & Editors |
+| :---: | :---: |
+| ![Clean Light Theme](docs/screenshots/02_hero_light.png) | ![Buttons, 19 ZIcons & Editors](docs/screenshots/03_inputs_dark.png) |
+| **2D GPU SDF Vector Studio & Charts** | **10k Virtual DataGrid & TreeView** |
+| ![2D GPU SDF Vector Studio & Charts](docs/screenshots/04_charts_dark.png) | ![10k Virtual DataGrid & TreeView](docs/screenshots/05_datagrid_tree_dark.png) |
+| **4-State Matrix & Alerts** | **Focus-Trapped Modal Overlay** |
+| ![4-State Matrix & Alerts](docs/screenshots/06_overlays_states_dark.png) | ![Focus-Trapped Modal Overlay](docs/screenshots/07_overlays_modal_dark.png) |
+
+---
+
 ## Crates Overview
 
 | Crate | Capabilities |
@@ -104,6 +120,10 @@ impl ZApplication for DashboardApp {
 ## Runnable Examples & Benchmarks
 
 ```powershell
+# Full pure-Rust UI showcase (5 tabs, 45+ widgets, 2D SDF Vector Studio, Theme/Density/Accent switch)
+cargo run --release -p zero-ui --example ui_showcase
+cargo run --release -p zero-ui --example ui_showcase -- --smoke-test
+
 # Interactive showcase (25+ controls, Dark/Light theme, 10k Virtual DataGrid)
 cargo run --release -p zero-ui --example control_gallery
 cargo run --release -p zero-ui --example control_gallery -- --smoke-test
