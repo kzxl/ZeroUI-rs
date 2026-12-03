@@ -1,0 +1,10 @@
+[package]
+name = "zero-layout"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Zero-dependency sovereign Flexbox, uniform Grid, and absolute layout engine for ZeroUI-rs"
+
+[dependencies]
