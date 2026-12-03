@@ -1,0 +1,12 @@
+/target/
+**/*.rs.bk
+*.pdb
+.idea/
+.vscode/
+*.log
+*.obj
+*.exe
+benchmarks/winforms_bench/bin/
+benchmarks/winforms_bench/obj/
+benchmarks/winforms_bench/publish/
+
